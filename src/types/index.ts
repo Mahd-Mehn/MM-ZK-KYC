@@ -23,7 +23,13 @@ export interface ProofRequest {
 }
 
 export interface ZKProof {
-  proof: any; // snarkjs proof object
+  proof: {
+    pi_a: string[];
+    pi_b: string[][];
+    pi_c: string[];
+    protocol: string;
+    curve: string;
+  };
   publicSignals: string[];
   proofType: string;
   timestamp: number;

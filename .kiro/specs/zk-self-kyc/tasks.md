@@ -48,7 +48,9 @@
   - _Requirements: 1.4, 5.4, 5.5_
 
 
-- [-] 5. Build ZK proof generation system
+- [x] 5. Build ZK proof generation system
+
+
 
 
   - Install and configure snarkjs library for zero-knowledge proofs
