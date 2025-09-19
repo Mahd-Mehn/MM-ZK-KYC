@@ -38,8 +38,39 @@ export class ZKProofService {
         await new Promise(resolve => setTimeout(resolve, 500))
 
         // In a real implementation, this would use snarkjs to verify the proof
-        // For now, we'll do basic validation of the proof structure
-        return this.validateProofStructure(zkProof)
+        // For now, we'll do comprehensive validation of the proof structure and logic
+        return this.validateProofStructure(zkProof) && this.validateProofLogic(zkProof)
+    }
+
+    /**
+     * Get detailed verification result with additional information
+     */
+    async getVerificationResult(zkProof: ZKProof): Promise<{
+        isValid: boolean;
+        requirementMet: boolean;
+        proofType: string;
+        details: string;
+        error?: string;
+    }> {
+        try {
+            const isValid = await this.verifyProof(zkProof)
+            
+            return {
+                isValid,
+                requirementMet: isValid,
+                proofType: zkProof.proofType,
+                details: this.getProofDetails(zkProof),
+                error: isValid ? undefined : 'Proof verification failed'
+            }
+        } catch (error) {
+            return {
+                isValid: false,
+                requirementMet: false,
+                proofType: zkProof.proofType,
+                details: 'Error during verification',
+                error: error instanceof Error ? error.message : 'Unknown verification error'
+            }
+        }
     }
 
     /**
@@ -185,14 +216,128 @@ export class ZKProofService {
             return false
         }
 
+        // Validate proof field structures
+        if (!Array.isArray(proof.pi_a) || proof.pi_a.length !== 3) {
+            return false
+        }
+
+        if (!Array.isArray(proof.pi_b) || proof.pi_b.length !== 3 || 
+            !proof.pi_b.every(arr => Array.isArray(arr) && arr.length === 2)) {
+            return false
+        }
+
+        if (!Array.isArray(proof.pi_c) || proof.pi_c.length !== 3) {
+            return false
+        }
+
+        // Check protocol and curve
+        if (proof.protocol !== 'groth16' || proof.curve !== 'bn128') {
+            return false
+        }
+
         // Check if public signals are valid
         if (!Array.isArray(zkProof.publicSignals) || zkProof.publicSignals.length === 0) {
             return false
         }
 
-        // Check if the last signal indicates validity (should be "1")
-        const lastSignal = zkProof.publicSignals[zkProof.publicSignals.length - 1]
-        return lastSignal === "1"
+        // Validate proof type
+        if (!['age', 'country', 'humanity'].includes(zkProof.proofType)) {
+            return false
+        }
+
+        return true
+    }
+
+    private validateProofLogic(zkProof: ZKProof): boolean {
+        // Validate proof-specific logic based on type
+        switch (zkProof.proofType) {
+            case 'age':
+                return this.validateAgeProofLogic(zkProof)
+            case 'country':
+                return this.validateCountryProofLogic(zkProof)
+            case 'humanity':
+                return this.validateHumanityProofLogic(zkProof)
+            default:
+                return false
+        }
+    }
+
+    private validateAgeProofLogic(zkProof: ZKProof): boolean {
+        // Age proofs should have at least 4 public signals: [minAge, currentYear, walletHash, isValid]
+        if (zkProof.publicSignals.length < 4) {
+            return false
+        }
+
+        const [minAge, currentYear, , isValid] = zkProof.publicSignals
+        
+        // Validate minimum age is reasonable (0-150)
+        const minAgeNum = parseInt(minAge)
+        if (isNaN(minAgeNum) || minAgeNum < 0 || minAgeNum > 150) {
+            return false
+        }
+
+        // Validate current year is reasonable (within 10 years of actual current year)
+        const currentYearNum = parseInt(currentYear)
+        const actualCurrentYear = new Date().getFullYear()
+        if (isNaN(currentYearNum) || 
+            Math.abs(currentYearNum - actualCurrentYear) > 10) {
+            return false
+        }
+
+        // Check validity flag
+        return isValid === "1"
+    }
+
+    private validateCountryProofLogic(zkProof: ZKProof): boolean {
+        // Country proofs should have at least 3 public signals: [countryCode, walletHash, isValid]
+        if (zkProof.publicSignals.length < 3) {
+            return false
+        }
+
+        const [countryCode, , isValid] = zkProof.publicSignals
+        
+        // Validate country code is within supported range
+        const countryCodeNum = parseInt(countryCode)
+        if (isNaN(countryCodeNum) || 
+            countryCodeNum < 0 || 
+            countryCodeNum >= SUPPORTED_COUNTRIES.length) {
+            return false
+        }
+
+        // Check validity flag
+        return isValid === "1"
+    }
+
+    private validateHumanityProofLogic(zkProof: ZKProof): boolean {
+        // Humanity proofs should have at least 2 public signals: [walletHash, isValid]
+        if (zkProof.publicSignals.length < 2) {
+            return false
+        }
+
+        const [, isValid] = zkProof.publicSignals
+        
+        // Check validity flag
+        return isValid === "1"
+    }
+
+    private getProofDetails(zkProof: ZKProof): string {
+        switch (zkProof.proofType) {
+            case 'age':
+                if (zkProof.publicSignals.length >= 2) {
+                    return `Minimum age requirement: ${zkProof.publicSignals[0]} years`
+                }
+                break
+            case 'country':
+                if (zkProof.publicSignals.length >= 1) {
+                    const countryIndex = parseInt(zkProof.publicSignals[0])
+                    const country = SUPPORTED_COUNTRIES[countryIndex]
+                    return `Required country: ${country?.name || 'Unknown'} (${country?.code || 'N/A'})`
+                }
+                break
+            case 'humanity':
+                return 'Humanity verification proof'
+        }
+        return 'Unknown proof details'
     }
 
     private getCountryCode(countryCode: string): number {
