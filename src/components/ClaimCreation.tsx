@@ -13,7 +13,9 @@ import { Badge } from './ui/badge'
 import { Loader2, CheckCircle2, AlertCircle, FileText } from 'lucide-react'
 import { useWallet } from '../hooks/use-wallet'
 import { useSignMessage } from 'wagmi'
+import { useClaims } from '../hooks/useClaims'
 import type { IdentityClaim, ClaimCreationProps } from '../types'
+import { toast } from 'sonner'
 
 import { SUPPORTED_COUNTRIES, claimValidationSchema, formatClaimForSigning } from '../utils/validation'
 
@@ -25,6 +27,7 @@ type FormData = z.infer<typeof claimFormSchema>
 export function ClaimCreation({ onClaimCreated }: ClaimCreationProps) {
     const { address, isConnected } = useWallet()
     const { signMessage, isPending: isSigningMessage, error: signError } = useSignMessage()
+    const { saveClaim } = useClaims()
     const [isCreating, setIsCreating] = useState(false)
     const [createdClaim, setCreatedClaim] = useState<IdentityClaim | null>(null)
 
@@ -75,16 +78,20 @@ export function ClaimCreation({ onClaimCreated }: ClaimCreationProps) {
                 signature
             }
 
+            // Save claim to local storage
+            await saveClaim(claim)
+            
             setCreatedClaim(claim)
+            toast.success('Identity claim created and saved successfully!')
 
-            // Store claim locally (this will be implemented in task 4)
-            // For now, just call the callback
+            // Call the callback if provided
             if (onClaimCreated) {
                 onClaimCreated(claim)
             }
 
         } catch (error) {
             console.error('Error creating claim:', error)
+            toast.error('Failed to create claim. Please try again.')
         } finally {
             setIsCreating(false)
         }

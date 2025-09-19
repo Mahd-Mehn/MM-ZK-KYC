@@ -34,7 +34,12 @@
   - Write unit tests for claim creation and validation logic
   - _Requirements: 1.2, 1.3, 1.5, 4.3_
 
-- [ ] 4. Implement local storage for claims management
+- [x] 4. Implement local storage for claims management
+
+
+
+
+
   - Set up IndexedDB integration using Dexie.js for persistent storage
   - Create storage service for saving, retrieving, and managing signed claims
   - Implement claim persistence after successful wallet signature
@@ -42,7 +47,10 @@
   - Write unit tests for storage operations and data integrity
   - _Requirements: 1.4, 5.4, 5.5_
 
-- [ ] 5. Build ZK proof generation system
+
+- [-] 5. Build ZK proof generation system
+
+
   - Install and configure snarkjs library for zero-knowledge proofs
   - Create simplified ZK circuit definitions for age, country, and humanity verification
   - Implement ProofGeneration component with proof type selection
