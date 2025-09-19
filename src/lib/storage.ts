@@ -5,6 +5,9 @@ import type { StoredClaim, ZKProof } from '../types';
 export interface ClaimsDatabase extends Dexie {
   claims: Table<StoredClaim>;
   proofs: Table<StoredProof>;
+  reusableProofs: Table<StoredReusableProof>;
+  proofTemplates: Table<StoredProofTemplate>;
+  proofCache: Table<StoredProofCache>;
   settings: Table<AppSettings>;
 }
 
@@ -14,6 +17,42 @@ export interface StoredProof {
   proof: ZKProof;
   claimId: string;
   createdAt: Date;
+}
+
+// Enhanced proof storage with reusability features
+export interface StoredReusableProof {
+  id: string;
+  proof: ZKProof;
+  claimId: string;
+  requirement: string;
+  proofHash: string;
+  usageCount: number;
+  lastUsed: Date;
+  createdAt: Date;
+}
+
+// Proof template storage
+export interface StoredProofTemplate {
+  id: string;
+  name: string;
+  description: string;
+  proofType: 'age' | 'country' | 'humanity';
+  requirement: string;
+  isCommon: boolean;
+  usageCount: number;
+  createdAt: Date;
+}
+
+// Proof cache storage
+export interface StoredProofCache {
+  proofHash: string;
+  proof: ZKProof;
+  claimId: string;
+  requirement: string;
+  proofType: string;
+  createdAt: Date;
+  lastAccessed: Date;
+  accessCount: number;
 }
 
 export interface AppSettings {
@@ -27,6 +66,9 @@ export interface AppSettings {
 class ClaimsDB extends Dexie implements ClaimsDatabase {
   claims!: Table<StoredClaim>;
   proofs!: Table<StoredProof>;
+  reusableProofs!: Table<StoredReusableProof>;
+  proofTemplates!: Table<StoredProofTemplate>;
+  proofCache!: Table<StoredProofCache>;
   settings!: Table<AppSettings>;
 
   constructor() {
@@ -35,6 +77,16 @@ class ClaimsDB extends Dexie implements ClaimsDatabase {
     this.version(1).stores({
       claims: 'id, claim.walletAddress, createdAt, lastUsed',
       proofs: 'id, claimId, createdAt, proof.proofType',
+      settings: 'id'
+    });
+
+    // Version 2: Add reusable proof features
+    this.version(2).stores({
+      claims: 'id, claim.walletAddress, createdAt, lastUsed',
+      proofs: 'id, claimId, createdAt, proof.proofType',
+      reusableProofs: 'id, claimId, proofHash, proofType, lastUsed, createdAt',
+      proofTemplates: 'id, proofType, isCommon, usageCount, createdAt',
+      proofCache: 'proofHash, claimId, proofType, lastAccessed, createdAt',
       settings: 'id'
     });
   }
@@ -223,6 +275,236 @@ export class ClaimsStorageService {
     } catch (error) {
       console.error('Failed to get settings:', error);
       throw new Error('Failed to retrieve settings');
+    }
+  }
+
+  // ===== REUSABLE PROOF METHODS =====
+
+  /**
+   * Save a reusable proof
+   */
+  static async saveReusableProof(proof: StoredReusableProof): Promise<string> {
+    try {
+      await db.reusableProofs.put(proof);
+      return proof.id;
+    } catch (error) {
+      console.error('Failed to save reusable proof:', error);
+      throw new Error('Failed to save reusable proof to storage');
+    }
+  }
+
+  /**
+   * Get reusable proofs for a claim
+   */
+  static async getReusableProofsByClaim(claimId: string): Promise<StoredReusableProof[]> {
+    try {
+      return await db.reusableProofs
+        .where('claimId')
+        .equals(claimId)
+        .reverse()
+        .sortBy('lastUsed');
+    } catch (error) {
+      console.error('Failed to retrieve reusable proofs by claim:', error);
+      throw new Error('Failed to retrieve reusable proofs from storage');
+    }
+  }
+
+  /**
+   * Get all reusable proofs
+   */
+  static async getAllReusableProofs(): Promise<StoredReusableProof[]> {
+    try {
+      return await db.reusableProofs
+        .orderBy('lastUsed')
+        .reverse()
+        .toArray();
+    } catch (error) {
+      console.error('Failed to retrieve all reusable proofs:', error);
+      throw new Error('Failed to retrieve reusable proofs from storage');
+    }
+  }
+
+  /**
+   * Update proof usage statistics
+   */
+  static async updateProofUsage(proofId: string): Promise<void> {
+    try {
+      const proof = await db.reusableProofs.get(proofId);
+      if (proof) {
+        await db.reusableProofs.update(proofId, {
+          usageCount: proof.usageCount + 1,
+          lastUsed: new Date()
+        });
+      }
+    } catch (error) {
+      console.error('Failed to update proof usage:', error);
+      throw new Error('Failed to update proof usage');
+    }
+  }
+
+  /**
+   * Delete a reusable proof
+   */
+  static async deleteReusableProof(proofId: string): Promise<void> {
+    try {
+      await db.reusableProofs.delete(proofId);
+    } catch (error) {
+      console.error('Failed to delete reusable proof:', error);
+      throw new Error('Failed to delete reusable proof from storage');
+    }
+  }
+
+  // ===== PROOF TEMPLATE METHODS =====
+
+  /**
+   * Save a proof template
+   */
+  static async saveProofTemplate(template: StoredProofTemplate): Promise<string> {
+    try {
+      await db.proofTemplates.put(template);
+      return template.id;
+    } catch (error) {
+      console.error('Failed to save proof template:', error);
+      throw new Error('Failed to save proof template to storage');
+    }
+  }
+
+  /**
+   * Get all proof templates
+   */
+  static async getAllProofTemplates(): Promise<StoredProofTemplate[]> {
+    try {
+      return await db.proofTemplates
+        .orderBy('usageCount')
+        .reverse()
+        .toArray();
+    } catch (error) {
+      console.error('Failed to retrieve proof templates:', error);
+      throw new Error('Failed to retrieve proof templates from storage');
+    }
+  }
+
+  /**
+   * Get common proof templates
+   */
+  static async getCommonProofTemplates(): Promise<StoredProofTemplate[]> {
+    try {
+      return await db.proofTemplates
+        .where('isCommon')
+        .equals(1)
+        .sortBy('usageCount');
+    } catch (error) {
+      console.error('Failed to retrieve common proof templates:', error);
+      throw new Error('Failed to retrieve common proof templates from storage');
+    }
+  }
+
+  /**
+   * Update template usage count
+   */
+  static async updateTemplateUsage(templateId: string): Promise<void> {
+    try {
+      const template = await db.proofTemplates.get(templateId);
+      if (template) {
+        await db.proofTemplates.update(templateId, {
+          usageCount: template.usageCount + 1
+        });
+      }
+    } catch (error) {
+      console.error('Failed to update template usage:', error);
+      throw new Error('Failed to update template usage');
+    }
+  }
+
+  /**
+   * Delete a proof template
+   */
+  static async deleteProofTemplate(templateId: string): Promise<void> {
+    try {
+      await db.proofTemplates.delete(templateId);
+    } catch (error) {
+      console.error('Failed to delete proof template:', error);
+      throw new Error('Failed to delete proof template from storage');
+    }
+  }
+
+  // ===== PROOF CACHE METHODS =====
+
+  /**
+   * Get cached proof by hash
+   */
+  static async getCachedProof(proofHash: string): Promise<StoredProofCache | undefined> {
+    try {
+      const cached = await db.proofCache.get(proofHash);
+      if (cached) {
+        // Update access statistics
+        await db.proofCache.update(proofHash, {
+          lastAccessed: new Date(),
+          accessCount: cached.accessCount + 1
+        });
+      }
+      return cached;
+    } catch (error) {
+      console.error('Failed to retrieve cached proof:', error);
+      throw new Error('Failed to retrieve cached proof from storage');
+    }
+  }
+
+  /**
+   * Cache a proof
+   */
+  static async cacheProof(cacheEntry: StoredProofCache): Promise<void> {
+    try {
+      await db.proofCache.put(cacheEntry);
+    } catch (error) {
+      console.error('Failed to cache proof:', error);
+      throw new Error('Failed to cache proof');
+    }
+  }
+
+  /**
+   * Clear old cache entries (keep only recent ones)
+   */
+  static async clearOldCache(maxAge: number = 7 * 24 * 60 * 60 * 1000): Promise<void> {
+    try {
+      const cutoffDate = new Date(Date.now() - maxAge);
+      await db.proofCache
+        .where('lastAccessed')
+        .below(cutoffDate)
+        .delete();
+    } catch (error) {
+      console.error('Failed to clear old cache:', error);
+      throw new Error('Failed to clear old cache entries');
+    }
+  }
+
+  /**
+   * Get cache statistics
+   */
+  static async getCacheStats(): Promise<{
+    totalEntries: number;
+    totalHits: number;
+    oldestEntry: Date | null;
+    newestEntry: Date | null;
+  }> {
+    try {
+      const entries = await db.proofCache.toArray();
+      const totalEntries = entries.length;
+      const totalHits = entries.reduce((sum, entry) => sum + entry.accessCount, 0);
+      
+      const dates = entries.map(e => e.createdAt).sort();
+      const oldestEntry = dates.length > 0 ? dates[0] : null;
+      const newestEntry = dates.length > 0 ? dates[dates.length - 1] : null;
+
+      return {
+        totalEntries,
+        totalHits,
+        oldestEntry,
+        newestEntry
+      };
+    } catch (error) {
+      console.error('Failed to get cache stats:', error);
+      throw new Error('Failed to get cache statistics');
     }
   }
 }

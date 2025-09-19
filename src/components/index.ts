@@ -1,6 +1,10 @@
 // Export all components
 export { WalletConnection } from './WalletConnection'
 export { ClaimCreation } from './ClaimCreation'
+export { ClaimsManagement } from './ClaimsManagement'
+export { ProofGeneration } from './ProofGeneration'
+export { ProofVerification } from './ProofVerification'
+export { ReusableProofManager } from './ReusableProofManager'
 
 // Re-export UI components for convenience
 export * from './ui/button'

@@ -13,6 +13,7 @@ import { Textarea } from './ui/textarea'
 import { Loader2, Shield, QrCode, Copy, CheckCircle2, AlertCircle, Download } from 'lucide-react'
 import { useClaims } from '../hooks/useClaims'
 import { zkProofService } from '../services/zkProofService'
+import { reusableProofService } from '../services/reusableProofService'
 import { SUPPORTED_COUNTRIES } from '../utils/validation'
 import type { ZKProof, ProofRequest } from '../types'
 import { toast } from 'sonner'
@@ -31,9 +32,13 @@ type ProofFormData = z.infer<typeof proofFormSchema>
 
 interface ProofGenerationProps {
   onProofGenerated?: (proof: ZKProof) => void
+  enableReusableProofs?: boolean
 }
 
-export function ProofGeneration({ onProofGenerated }: ProofGenerationProps) {
+export function ProofGeneration({ 
+  onProofGenerated, 
+  enableReusableProofs = true 
+}: ProofGenerationProps) {
   const { claims, loading: claimsLoading } = useClaims()
   const [isGenerating, setIsGenerating] = useState(false)
   const [generatedProof, setGeneratedProof] = useState<ZKProof | null>(null)
@@ -86,8 +91,22 @@ export function ProofGeneration({ onProofGenerated }: ProofGenerationProps) {
         claimId: data.claimId
       }
 
-      // Generate the proof
-      const proof = await zkProofService.generateProof(selectedClaim.claim, proofRequest)
+      // Generate the proof (use reusable service if enabled)
+      let proof: ZKProof
+      if (enableReusableProofs) {
+        const reusableProof = await reusableProofService.generateReusableProof(
+          selectedClaim.claim, 
+          proofRequest
+        )
+        proof = {
+          proof: reusableProof.proof,
+          publicSignals: reusableProof.publicSignals,
+          proofType: reusableProof.proofType,
+          timestamp: reusableProof.timestamp
+        }
+      } else {
+        proof = await zkProofService.generateProof(selectedClaim.claim, proofRequest)
+      }
       
       // Create proof token (base64 encoded proof)
       const token = btoa(JSON.stringify(proof))

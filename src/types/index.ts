@@ -35,6 +35,40 @@ export interface ZKProof {
   timestamp: number;
 }
 
+// Enhanced proof with metadata for reusability
+export interface ReusableProof extends ZKProof {
+  id: string;
+  claimId: string;
+  requirement: string;
+  proofHash: string; // Hash of proof parameters for caching
+  usageCount: number;
+  lastUsed: Date;
+}
+
+// Proof template for common scenarios
+export interface ProofTemplate {
+  id: string;
+  name: string;
+  description: string;
+  proofType: 'age' | 'country' | 'humanity';
+  requirement: string;
+  isCommon: boolean;
+  usageCount: number;
+  createdAt: Date;
+}
+
+// Proof cache entry
+export interface ProofCacheEntry {
+  proofHash: string;
+  proof: ZKProof;
+  claimId: string;
+  requirement: string;
+  proofType: string;
+  createdAt: Date;
+  lastAccessed: Date;
+  accessCount: number;
+}
+
 export interface VerificationResult {
   isValid: boolean;
   proofType: string;
